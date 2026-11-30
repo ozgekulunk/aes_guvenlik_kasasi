@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AES-256 Güvenli Belge Kasası ve Bütünlük Laboratuvarı</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">AES-256</div>
+      <div>
+        <h1>Güvenli Belge Kasası &amp; Bütünlük Laboratuvarı</h1>
+        <p class="subtitle">İstemci Taraflı Dosya Gizliliği, Bütünlük Testi ve 14 Turlu Algoritma İncelemesi</p>
+      </div>
+    </div>
+    <div id="env-status" class="status-pill status-checking">
+      Ortam kontrol ediliyor...
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Proje Bölümleri">
+    <button class="tab-btn active" data-tab="vault">
+      <span class="tab-num">1</span> Güvenli Belge Kasası (AES-256-GCM)
+    </button>
+    <button class="tab-btn" data-tab="lab">
+      <span class="tab-num">2</span> Bütünlük Laboratuvarı (CBC vs. GCM)
+    </button>
+    <button class="tab-btn" data-tab="internals">
+      <span class="tab-num">3</span> AES-256 İç Yapısı (14 Tur)
+    </button>
+  </nav>
+
+  <main class="container">
+    <!-- ==================== SEKME 1: GÜVENLİ BELGE KASASI ==================== -->
+    <section id="panel-vault" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Dosya Şifreleme &amp; Çözme</h2>
+          <p class="hint">Dosyanız sunucuya gönderilmez; tüm işlemler tarayıcı belleğinde gerçekleşir.</p>
+
+          <label class="dropzone" for="vault-file">
+            <input type="file" id="vault-file" hidden />
+            <strong id="vault-file-name">Dosya seçmek için tıklayın</strong>
+            <span id="vault-file-meta">PDF, PNG, TXT veya daha önce üretilmiş .enc dosyası</span>
+          </label>
+
+          <div class="field">
+            <label for="vault-password">Parola (PBKDF2 ile 256-bit anahtara dönüştürülür)</label>
+            <div class="input-row">
+              <input type="password" id="vault-password" placeholder="Güçlü bir parola girin..." />
+              <button type="button" class="btn btn-ghost toggle-pw" data-target="vault-password">Göster</button>
+            </div>
+          </div>
+
+          <div class="btn-group">
+            <button type="button" id="btn-encrypt" class="btn btn-primary">Şifrele ve .enc İndir</button>
+            <button type="button" id="btn-decrypt" class="btn btn-secondary">.enc Dosyasını Çöz</button>
+          </div>
+
+          <div id="vault-log" class="alert alert-info">
+            Hazır. Dosya seçip parola girerek AES-256-GCM şifrelemesi yapabilirsiniz.
+          </div>
+
+          <div class="bridge-box">
+            <span class="bridge-label">Seçili Dosyayı Diğer Sekmelere Aktar:</span>
+            <div class="btn-group">
+              <button type="button" id="btn-send-to-lab" class="btn btn-ghost">
+                Metni 2. Sekmeye Aktar (.txt)
+              </button>
+              <button type="button" id="btn-send-to-aes" class="btn btn-ghost">
+                İlk 16 Byte'ı 3. Sekmede İncele
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Şifreli Paket (.enc) Anatomisi</h2>
+          <p class="hint">Dosya şifrelendiğinde çıktının ikili (byte) yerleşimi burada görünür.</p>
+
+          <div class="packet-map">
+            <div class="seg seg-salt">Salt<span>16 Byte</span></div>
+            <div class="seg seg-iv">IV / Nonce<span>12 Byte</span></div>
+            <div class="seg seg-ct">Şifreli Veri (Ciphertext)<span>Değişken</span></div>
+            <div class="seg seg-tag">Auth Tag<span>16 Byte</span></div>
+          </div>
+
+          <div class="hex-grid">
+            <div>
+              <h3>Orijinal İlk 64 Byte (Hex)</h3>
+              <pre id="vault-hex-raw" class="hex-box">Henüz dosya seçilmedi...</pre>
+            </div>
+            <div>
+              <h3>Şifreli İlk 64 Byte (Hex)</h3>
+              <pre id="vault-hex-enc" class="hex-box">Şifreleme bekleniyor...</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SEKME 2: BÜTÜNLÜK LABORATUVARI ==================== -->
+    <section id="panel-lab" class="tab-panel">
+      <div class="card">
+        <h2>1-Byte Müdahale (Tampering) Saldırı Simülasyonu</h2>
+        <p class="hint">Aynı metni hem AES-256-CBC hem AES-256-GCM ile şifreleyip şifreli veride tek 1 byte değiştireceğiz.</p>
+
+        <div class="field">
+          <label for="lab-plaintext">Test Belgesi İçeriği</label>
+          <textarea id="lab-plaintext" rows="3">ODEME TALIMATI | ALICI: TR4800012345 | TUTAR: 12500 TL | ONAY: GECERLI</textarea>
+        </div>
+
+        <div class="field">
+          <label for="lab-password">Ortak Parola</label>
+          <input type="text" id="lab-password" value="Guvenlik2026!" />
+        </div>
+
+        <div class="btn-group">
+          <button type="button" id="btn-lab-encrypt" class="btn btn-primary">1. İki Modda Şifrele</button>
+          <button type="button" id="btn-lab-tamper" class="btn btn-danger">2. Şifreli Veride 1 Byte Boz</button>
+          <button type="button" id="btn-lab-decrypt" class="btn btn-secondary">3. İkisini de Çöz ve Karşılaştır</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>AES-256-CBC <span class="tag tag-warn">Sadece Gizlilik</span></h3>
+          <pre id="lab-cbc-hex" class="hex-box">Şifreli veri burada görünecek...</pre>
+          <div id="lab-cbc-result" class="alert alert-info">Çözme sonucu bekleniyor.</div>
+        </div>
+
+        <div class="card">
+          <h3>AES-256-GCM <span class="tag tag-ok">Gizlilik + Bütünlük</span></h3>
+          <pre id="lab-gcm-hex" class="hex-box">Şifreli veri burada görünecek...</pre>
+          <div id="lab-gcm-result" class="alert alert-info">Çözme sonucu bekleniyor.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SEKME 3: AES-256 İÇ YAPISI ==================== -->
+    <section id="panel-internals" class="tab-panel">
+      <div class="card">
+        <h2>Sıfırdan AES-256 Blok Şifreleme (14 Tur İnceleyici)</h2>
+        <p class="hint">Bu sekme Web Crypto API kullanmaz; tamamen sizin yazdığınız <code>js/aes_manual.js</code> algoritmasıyla çalışır.</p>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="aes-input-hex">Düz Metin Bloğu (16 Byte = 32 Hex Karakter)</label>
+            <input type="text" id="aes-input-hex" value="00112233445566778899aabbccddeeff" />
+          </div>
+          <div class="field">
+            <label for="aes-key-hex">Anahtar (32 Byte = 64 Hex Karakter)</label>
+            <input type="text" id="aes-key-hex" value="000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f" />
+          </div>
+        </div>
+
+        <div class="btn-group">
+          <button type="button" id="btn-aes-run" class="btn btn-primary">14 Turu Hesapla</button>
+          <button type="button" id="btn-aes-prev" class="btn btn-ghost">Önceki Adım</button>
+          <button type="button" id="btn-aes-next" class="btn btn-ghost">Sonraki Adım</button>
+          <button type="button" id="btn-aes-last" class="btn btn-secondary">Sonuç (Tur 14)</button>
+          <button type="button" id="btn-aes-nist" class="btn btn-ghost">NIST Test Vektörü</button>
+        </div>
+
+        <div id="aes-summary" class="alert alert-info">
+          Başlamak için "14 Turu Hesapla" butonuna basın veya 1. sekmeden bir dosyanın ilk 16 baytını aktarın.
+        </div>
+
+        <div class="matrix-layout">
+          <div>
+            <h3>4×4 Durum Matrisi <span id="aes-step-counter" class="tag tag-ok">Adım 0 / 56</span></h3>
+            <div id="aes-matrix" class="state-matrix">
+              <div class="cell">00</div><div class="cell">44</div><div class="cell">88</div><div class="cell">cc</div>
+              <div class="cell">11</div><div class="cell">55</div><div class="cell">99</div><div class="cell">dd</div>
+              <div class="cell">22</div><div class="cell">66</div><div class="cell">aa</div><div class="cell">ee</div>
+              <div class="cell">33</div><div class="cell">77</div><div class="cell">bb</div><div class="cell">ff</div>
+            </div>
+          </div>
+          <div>
+            <h3 id="aes-step-title">Başlangıç Durumu</h3>
+            <p id="aes-step-desc" class="hint">
+              14 tur boyunca her adımda matrisin nasıl değiştiği burada açıklanacaktır.
+            </p>
+            <h3>Bu Adımdaki Blok Çıktısı (Hex)</h3>
+            <pre id="aes-step-hex" class="hex-box">00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
